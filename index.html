@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DNS Lookup</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2e3147;
+      --accent: #6366f1;
+      --accent-dim: #4f51c5;
+      --text: #e2e4f0;
+      --muted: #8b8fa8;
+      --success: #22d3a0;
+      --error: #f87171;
+      --tag-bg: #252840;
+    }
+
+    body {
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+      color: var(--text);
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-bottom: 40px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      max-width: 640px;
+      margin-bottom: 32px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    input[type="text"]::placeholder {
+      color: var(--muted);
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 24px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    button:hover { background: var(--accent-dim); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #status {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 24px;
+      min-height: 1.2em;
+    }
+
+    #status.error { color: var(--error); }
+
+    #results {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .record-group {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .record-group-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: #1e2132;
+    }
+
+    .record-type-badge {
+      background: var(--tag-bg);
+      color: var(--accent);
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.05em;
+      border: 1px solid #3a3d5c;
+    }
+
+    .record-count {
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 8px 16px;
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      background: #191c2c;
+    }
+
+    td {
+      padding: 10px 16px;
+      border-bottom: 1px solid #22253a;
+      vertical-align: top;
+      word-break: break-all;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #1e2135; }
+
+    .ttl {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .data-cell {
+      color: var(--success);
+      line-height: 1.5;
+    }
+
+    .no-records {
+      padding: 12px 16px;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    footer {
+      margin-top: 48px;
+      color: var(--muted);
+      font-size: 0.7rem;
+      text-align: center;
+    }
+
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <h1>DNS Lookup</h1>
+  <p class="subtitle">Query all record types for any domain</p>
+
+  <div class="search-row">
+    <input type="text" id="domain" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="lookup-btn" onclick="lookup()">Lookup</button>
+  </div>
+
+  <div id="status"></div>
+  <div id="results"></div>
+
+  <footer>
+    Powered by <a href="https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/" target="_blank" rel="noopener">Cloudflare DNS over HTTPS</a>
+  </footer>
+
+  <script>
+    const RECORD_TYPES = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CNAME', 'SOA', 'CAA', 'SRV', 'PTR', 'DNSKEY', 'DS'];
+    const DOH_URL = 'https://cloudflare-dns.com/dns-query';
+
+    // Well-known prefixed subdomains to probe automatically (TXT only)
+    const SUBDOMAIN_PROBES = [
+      { prefix: '_dmarc',     label: 'DMARC' },
+      { prefix: '_mta-sts',   label: 'MTA-STS' },
+      { prefix: '_smtp._tls', label: 'SMTP TLS' },
+    ];
+
+    const TYPE_NUM = { A: 1, NS: 2, CNAME: 5, SOA: 6, PTR: 12, MX: 15, TXT: 16, AAAA: 28, SRV: 33, DS: 43, DNSKEY: 48, CAA: 257 };
+
+    const TYPE_COLS = {
+      A:       ['TTL', 'Address'],
+      AAAA:    ['TTL', 'Address'],
+      CNAME:   ['TTL', 'Target'],
+      NS:      ['TTL', 'Nameserver'],
+      MX:      ['TTL', 'Priority', 'Mail Server'],
+      TXT:     ['TTL', 'Value'],
+      SOA:     ['TTL', 'Primary NS', 'Responsible', 'Serial', 'Refresh', 'Retry', 'Expire', 'Min TTL'],
+      CAA:     ['TTL', 'Flags', 'Tag', 'Value'],
+      SRV:     ['TTL', 'Priority', 'Weight', 'Port', 'Target'],
+      PTR:     ['TTL', 'Target'],
+      DNSKEY:  ['TTL', 'Flags', 'Protocol', 'Algorithm', 'Key'],
+      DS:      ['TTL', 'Key Tag', 'Algorithm', 'Digest Type', 'Digest'],
+    };
+
+    const input = document.getElementById('domain');
+    const btn = document.getElementById('lookup-btn');
+    const statusEl = document.getElementById('status');
+    const resultsEl = document.getElementById('results');
+
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') lookup(); });
+
+    async function queryType(domain, type) {
+      const url = `${DOH_URL}?name=${encodeURIComponent(domain)}&type=${type}`;
+      const res = await fetch(url, { headers: { Accept: 'application/dns-json' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    function parseData(type, rdata) {
+      // rdata is the raw "data" string from the DoH response
+      switch (type) {
+        case 'MX': {
+          const parts = rdata.split(' ');
+          return [parts[0], parts.slice(1).join(' ')];
+        }
+        case 'SOA': {
+          const p = rdata.split(' ');
+          return [p[0], p[1], p[2], p[3], p[4], p[5], p[6]];
+        }
+        case 'CAA': {
+          const p = rdata.split(' ');
+          return [p[0], p[1], p.slice(2).join(' ')];
+        }
+        case 'SRV': {
+          const p = rdata.split(' ');
+          return [p[0], p[1], p[2], p.slice(3).join(' ')];
+        }
+        case 'DNSKEY': {
+          const p = rdata.split(' ');
+          return [p[0], p[1], p[2], p.slice(3).join(' ')];
+        }
+        case 'DS': {
+          const p = rdata.split(' ');
+          return [p[0], p[1], p[2], p.slice(3).join(' ')];
+        }
+        case 'TXT':
+          // Cloudflare returns TXT data with zone-file quoting: "string1" "string2"
+          // Strip outer quotes and join multiple quoted strings with a space
+          return [rdata.replace(/^"|"$/g, '').replace(/" "/g, ' ')];
+        default:
+          return [rdata];
+      }
+    }
+
+    function buildTable(type, answers) {
+      const cols = TYPE_COLS[type] || ['TTL', 'Data'];
+      const table = document.createElement('table');
+
+      const thead = table.createTHead();
+      const hrow = thead.insertRow();
+      for (const col of cols) {
+        const th = document.createElement('th');
+        th.textContent = col;
+        hrow.appendChild(th);
+      }
+
+      const tbody = table.createTBody();
+      for (const ans of answers) {
+        const row = tbody.insertRow();
+        const ttlCell = row.insertCell();
+        ttlCell.className = 'ttl';
+        ttlCell.textContent = ans.TTL + 's';
+
+        const dataFields = parseData(type, ans.data);
+        for (const val of dataFields) {
+          const td = row.insertCell();
+          td.className = 'data-cell';
+          td.textContent = val;
+        }
+      }
+
+      return table;
+    }
+
+    async function lookup() {
+      let domain = input.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      if (!domain) return;
+
+      btn.disabled = true;
+      resultsEl.innerHTML = '';
+      statusEl.className = '';
+      statusEl.innerHTML = '<span class="spinner"></span>Querying records…';
+
+      try {
+        const mainQueries = RECORD_TYPES.map(t =>
+          queryType(domain, t)
+            .then(d => ({ type: t, label: t, data: d }))
+            .catch(() => ({ type: t, label: t, data: null }))
+        );
+
+        const subQueries = SUBDOMAIN_PROBES.map(({ prefix, label }) => {
+          const sub = `${prefix}.${domain}`;
+          return queryType(sub, 'TXT')
+            .then(d => ({ type: 'TXT', label, sub, data: d }))
+            .catch(() => ({ type: 'TXT', label, sub, data: null }));
+        });
+
+        const results = await Promise.all([...mainQueries, ...subQueries]);
+
+        let found = 0;
+        for (const { type, label, sub, data } of results) {
+          const typeNum = TYPE_NUM[type];
+          const answers = (data?.Answer ?? []).filter(r => typeNum === undefined || r.type === typeNum);
+          if (answers.length === 0) continue;
+          found++;
+
+          const group = document.createElement('div');
+          group.className = 'record-group';
+
+          const header = document.createElement('div');
+          header.className = 'record-group-header';
+          const nameHtml = sub
+            ? `<span class="record-type-badge">${label}</span><span class="record-count">${sub}</span>`
+            : `<span class="record-type-badge">${label}</span><span class="record-count">${answers.length} record${answers.length !== 1 ? 's' : ''}</span>`;
+          header.innerHTML = nameHtml;
+          group.appendChild(header);
+
+          group.appendChild(buildTable(type, answers));
+          resultsEl.appendChild(group);
+        }
+
+        if (found === 0) {
+          statusEl.className = 'error';
+          statusEl.textContent = 'No records found for ' + domain;
+        } else {
+          statusEl.textContent = 'Found ' + found + ' record type' + (found !== 1 ? 's' : '') + ' for ' + domain;
+        }
+      } catch (err) {
+        statusEl.className = 'error';
+        statusEl.textContent = 'Error: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Pre-fill from ?q= query param
+    const q = new URLSearchParams(location.search).get('q');
+    if (q) { input.value = q; lookup(); }
+  </script>
+</body>
+</html>
